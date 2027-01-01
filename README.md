@@ -2,7 +2,7 @@
 
 > 本地 Windows 照片 LUT 工具：浏览 LUT 预览、调整体强度、按颜色取色微调、看大图对比，最后按原分辨率批量套用并导出 JPEG。
 >
-> 纯本地运行，不需要登录或联网；只监听 `127.0.0.1`。界面中文。
+> 用独立的 WebView2 窗口运行，不打开浏览器；纯本地，不需要登录或联网，只监听 `127.0.0.1`。界面中文。
 
 ![主界面](docs/screenshot-main.png)
 
@@ -24,10 +24,11 @@
 
 到 [Releases](https://github.com/Ethan20041014/lut-photo-app/releases/latest) 下载最新版安装包：
 
-- 文件：`LutPhotoApp-Setup-1.0.0.exe`
+- 文件：`LutPhotoApp-Setup-1.1.0.exe`
 - Windows 10 / 11 64 位；安装到当前用户目录，不需要管理员权限
-- 安装后会创建开始菜单快捷方式；启动后会出现一个小控制窗口并自动打开浏览器
-- 应用数据目录：`%LOCALAPPDATA%\LutPhotoApp`（内含 `luts/` 和各次套用的导出结果 `_data/out/`）
+- 安装后会创建开始菜单快捷方式；启动后直接打开独立的应用窗口（WebView2，不打开浏览器）
+- 应用需要 Microsoft Edge WebView2 Runtime；Windows 10/11 通常已自带。如果启动时提示缺少，可到 <https://developer.microsoft.com/microsoft-edge/webview2/> 安装
+- 应用数据目录：`%LOCALAPPDATA%\LutPhotoApp`（内含 `luts/`、各次套用的导出结果 `_data/out/` 和 WebView 本地存储 `webview/`）
 - 卸载不会删除 `%LOCALAPPDATA%\LutPhotoApp` 里的个人数据和 LUT；需要清理时请手动删除
 
 > 构建产物未做代码签名，Windows SmartScreen 可能提示；选择「更多信息 → 仍要运行」即可。
@@ -54,21 +55,26 @@ LUT 很多时可以用星标收藏置顶，或进入底部的「管理」做批�
 
 - 所有照片、LUT 和导出结果都保存在本机；应用只监听 `127.0.0.1`，不向外部服务发送数据。
 - 安装版数据目录：`%LOCALAPPDATA%\LutPhotoApp`；源码运行时默认在项目目录（可用 `LUT_APP_DATA` 环境变量覆盖）。
-- 照片列表保存在 `_data/photos.json`，重启后会恢复。
+- 照片列表保存在 `_data/photos.json`，重启后会恢复；LUT 显示名/收藏等应用内设置也会保存在本机。
 - 输出为 JPEG，不保留 EXIF / ICC（按 sRGB 处理）。
-- 颜色微调、当前选中的 LUT、当前选区属于页面状态，刷新浏览器后清空。
+- 颜色微调、当前选中的 LUT、当前选区属于页面状态，刷新或重启窗口后清空。
+- 收藏 LUT、面板宽度等界面偏好保存在 WebView 本地存储（数据目录里的 `webview/`）；v1.0.0 浏览器版里的这类偏好不会自动迁移。
 
 ## 开发
 
-需要 Python 3.10+、Pillow、numpy。
+需要 Python 3.10+、Pillow、numpy、pywebview；Windows 上还需要 Edge WebView2 Runtime。
 
 ```powershell
 pip install -r requirements.txt
+python launcher.py    # 独立 WebView2 窗口
+```
+
+双击 `start.bat` 也会启动独立窗口。只跑本地服务、用浏览器调试界面时：
+
+```powershell
 python server.py
 # 打开 http://127.0.0.1:8765/
 ```
-
-也可以运行 `python launcher.py`（带小控制窗口），或双击 `start.bat`。
 
 演示 LUT / 样张可重新生成：
 
@@ -101,8 +107,8 @@ python tools/selective_test.py
 
 构建产物：
 
-- `dist\LutPhotoApp.exe`：独立应用（PyInstaller 单文件，带控制窗口）
-- `dist\LutPhotoApp-Setup-1.0.0.exe`：Windows 安装包（Inno Setup）
+- `dist\LutPhotoApp.exe`：独立应用（PyInstaller 单文件，WebView2 窗口）
+- `dist\LutPhotoApp-Setup-1.1.0.exe`：Windows 安装包（Inno Setup）
 
 打包时只会把 `luts/demo-*.cube` 打进应用；其他 LUT 和 `_data/` 都不会进入成品。
 
@@ -113,7 +119,7 @@ lut-app/
 ├─ server.py           本地 HTTP 服务 + API（含打包后的数据路径处理）
 ├─ lut_core.py         .cube 解析、三线性插值、Lab 取色强度
 ├─ index.html          单文件界面（HTML/CSS/JS）
-├─ launcher.py         桌面启动器（Tkinter 小窗口）
+├─ launcher.py         桌面启动器（WebView2 独立窗口）
 ├─ assets/             应用图标
 ├─ luts/               演示 LUT（其他 LUT 默认被 git 忽略）
 ├─ tools/              测试脚本、演示 LUT 生成器

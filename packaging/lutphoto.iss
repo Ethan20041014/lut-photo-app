@@ -1,8 +1,10 @@
-﻿; Inno Setup 6 script for LUT 濂楃墖
+﻿; Inno Setup 6 script for LUT 套片
 ; Build the app first with packaging\build.ps1 (or use ISCC on this file after PyInstaller).
 
-#define MyAppName "LUT 濂楃墖"
-#define MyAppVersion "1.0.0"
+#define MyAppName "LUT 套片"
+#ifndef MyAppVersion
+  #define MyAppVersion "1.1.0"
+#endif
 #define MyAppPublisher "Ethan20041014"
 #define MyAppExeName "LutPhotoApp.exe"
 

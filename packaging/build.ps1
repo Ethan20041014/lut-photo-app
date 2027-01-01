@@ -6,6 +6,8 @@ param(
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
+$version = (Get-Content -LiteralPath (Join-Path $Root "VERSION") -Raw).Trim()
+if (-not $version) { throw "VERSION is empty" }
 
 Write-Host "==> Generating demo LUTs / sample"
 & $Python tools\make_demo_luts.py
@@ -56,9 +58,12 @@ if (-not $iscc) {
 }
 
 Write-Host "==> Building installer with Inno Setup"
-& $iscc (Join-Path $PSScriptRoot "lutphoto.iss")
+& $iscc ("/DMyAppVersion=" + $version) (Join-Path $PSScriptRoot "lutphoto.iss")
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup compile failed" }
+if (-not (Test-Path -LiteralPath (Join-Path $Root "dist\LutPhotoApp-Setup-$version.exe"))) {
+    throw "dist\LutPhotoApp-Setup-$version.exe not found"
+}
 
 Write-Host "Build complete:"
 Write-Host ("  " + (Join-Path $Root "dist\LutPhotoApp.exe"))
-Write-Host ("  " + (Join-Path $Root "dist\LutPhotoApp-Setup-1.0.0.exe"))
+Write-Host ("  " + (Join-Path $Root "dist\LutPhotoApp-Setup-$version.exe"))

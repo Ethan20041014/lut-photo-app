@@ -1,5 +1,7 @@
 _data/
 _smoke-data/
+_*-data/
+webview/
 __pycache__/
 *.pyc
 .venv/
