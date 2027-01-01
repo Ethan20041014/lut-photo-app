@@ -1,0 +1,1888 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LUT 套片</title>
+<style>
+  :root {
+    --bg: #0f1012;
+    --panel: #16181b;
+    --panel-2: #1c1f23;
+    --line: #2a2e33;
+    --text: #e8e9ea;
+    --muted: #8f959b;
+    --accent: #edb46a;
+    --accent-soft: rgba(237, 180, 106, .12);
+    --ok: #8fd3a6;
+    --warn: #e6c06f;
+    --err: #ef8e8e;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+    font-size: 14px;
+    min-height: 100vh;
+  }
+  button, input { font-family: inherit; }
+  [hidden] { display: none !important; }
+
+  .topbar {
+    height: 60px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 0 18px;
+    border-bottom: 1px solid #1f2226;
+    background: #121416;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: .2px; white-space: nowrap; }
+  .logo {
+    width: 30px; height: 30px; border-radius: 9px;
+    background: linear-gradient(135deg, #f2c47b, #b3713e);
+    color: #1b150d; font-weight: 800; display: grid; place-items: center;
+    font-size: 15px;
+  }
+  .tag { font-size: 11px; color: var(--muted); font-weight: 400; border: 1px solid var(--line); padding: 2px 7px; border-radius: 999px; margin-left: 2px; }
+  .status { margin-left: auto; font-size: 12px; color: var(--muted); text-align: right; overflow-wrap: anywhere; }
+  .status.ok { color: var(--ok); }
+  .status.warn { color: var(--warn); }
+  .status.error { color: var(--err); }
+
+  .app {
+    display: grid;
+    grid-template-columns: var(--left-w, 250px) 14px minmax(0, 1fr) 14px var(--right-w, 320px);
+    gap: 0;
+    padding: 14px;
+    height: calc(100dvh - 60px);
+    min-height: 560px;
+  }
+  .resizer { position: relative; cursor: col-resize; touch-action: none; user-select: none; }
+  .resizer::before { content: ""; position: absolute; left: 50%; top: 50%; width: 4px; height: 64px; transform: translate(-50%, -50%); border-radius: 999px; background: #2d3238; transition: background .15s, height .15s; }
+  .resizer::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; transform: translateX(-50%); background: transparent; }
+  .resizer:hover::before, .resizer.dragging::before { background: var(--accent); height: 96px; }
+  .resizer:hover::after, .resizer.dragging::after { background: rgba(237, 180, 106, .16); }
+  .resizer.dragging { background: rgba(237, 180, 106, .05); }
+  body.resizing, body.resizing * { cursor: col-resize !important; user-select: none !important; }
+  .panel, .stage {
+    background: var(--panel);
+    border: 1px solid #202327;
+    border-radius: var(--radius);
+    min-height: 0;
+  }
+  .panel { padding: 12px; display: flex; flex-direction: column; overflow: hidden; }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; flex: none; }
+  .panel-head h2 { font-size: 13px; font-weight: 600; color: #cfd2d4; margin: 0; letter-spacing: .3px; }
+  .empty { color: var(--muted); font-size: 13px; line-height: 1.6; padding: 14px 8px; }
+  .empty.big { font-size: 14px; text-align: center; padding: 24px; }
+  .hint { font-size: 12px; color: var(--muted); line-height: 1.5; }
+  .warning { font-size: 12px; color: var(--warn); background: rgba(230,192,111,.08); border: 1px solid rgba(230,192,111,.22); border-radius: 8px; padding: 8px; margin: 8px 0; line-height: 1.5; overflow-wrap: anywhere; }
+  code { background: #22262a; padding: 1px 5px; border-radius: 5px; font-size: 12px; color: #cdb48d; }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    background: #23272c; color: var(--text);
+    border: 1px solid #373c42; border-radius: 9px;
+    padding: 8px 12px; font-size: 12.5px; cursor: pointer;
+    text-decoration: none; white-space: nowrap; transition: background .15s, border-color .15s, opacity .15s;
+  }
+  .btn:hover { background: #2b3036; border-color: #4a5057; }
+  .btn:disabled { opacity: .4; cursor: not-allowed; }
+  .btn.small { padding: 6px 9px; font-size: 12px; }
+  .btn-ghost { background: transparent; }
+  .btn-ghost:hover { background: #20242a; }
+  .btn-primary { background: var(--accent); color: #1b150d; border-color: var(--accent); font-weight: 700; }
+  .btn-primary:hover { background: #f3c17e; border-color: #f3c17e; }
+  .btn.danger { color: #f0a4a4; border-color: rgba(224,107,107,.3); }
+  .btn.danger:hover { background: rgba(224,107,107,.12); border-color: rgba(224,107,107,.55); }
+
+  .sel-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; flex: none; }
+  .panel-foot { display: flex; gap: 6px; margin-top: 8px; flex: none; }
+  .panel-foot .btn { flex: 1 1 0; min-width: 0; padding-left: 6px; padding-right: 6px; }
+  .photos-panel.compact .panel-foot { flex-wrap: wrap; }
+  .photos-panel.compact .panel-foot .btn { flex-basis: 100%; }
+  .panel-foot .btn.active { background: var(--accent-soft); color: var(--accent); border-color: rgba(237,180,106,.45); }
+  .context-menu {
+    position: fixed; z-index: 1000; min-width: 148px;
+    display: flex; flex-direction: column; gap: 2px;
+    background: #1b1e22; border: 1px solid #353b41; border-radius: 9px;
+    padding: 4px; box-shadow: 0 10px 28px rgba(0,0,0,.55);
+  }
+  .context-menu button {
+    background: transparent; border: 0; color: var(--text); text-align: left;
+    padding: 7px 10px; border-radius: 6px; font-size: 12px; cursor: pointer; white-space: nowrap;
+  }
+  .context-menu button:hover { background: #262b30; }
+  .context-menu button.danger { color: #f0a4a4; }
+  .context-menu .menu-sep { height: 1px; margin: 3px 4px; background: #30353a; }
+  .lut-rename-input {
+    width: 100%; min-width: 0; box-sizing: border-box;
+    background: #101214; color: var(--text);
+    border: 1px solid #6b5a43; border-radius: 5px;
+    padding: 2px 4px; font: inherit; font-size: 11px; outline: none;
+  }
+
+  /* ---- photos sidebar ---- */
+  .photo-list { overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding-right: 2px; min-height: 0; }
+  .photo-item {
+    position: relative;
+    display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "check thumb name del";
+    align-items: center; gap: 8px;
+    padding: 5px 6px; border: 1px solid transparent; border-radius: 9px;
+    cursor: pointer; user-select: none; flex: none;
+  }
+  .photo-item:hover { background: #1c1f23; }
+  .photo-item.active { background: #201c15; border-color: rgba(237,180,106,.55); }
+  .photo-item .photo-check { grid-area: check; accent-color: var(--accent); width: 15px; height: 15px; margin: 0; cursor: pointer; }
+  .photo-item .photo-thumb { grid-area: thumb; width: 46px; height: 46px; object-fit: cover; border-radius: 6px; background: #25292e; display: block; }
+  .photo-item .name { grid-area: name; min-width: 0; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #d9dcdd; }
+  .photo-item .name:hover { color: #ffffff; }
+  .photo-item .photo-del {
+    grid-area: del; width: 22px; height: 22px; padding: 0;
+    display: flex; align-items: center; justify-content: center;
+    border: 1px solid transparent; border-radius: 50%;
+    background: transparent; color: var(--muted); font-size: 16px; line-height: 1;
+    cursor: pointer; opacity: .65;
+  }
+  .photo-item .photo-del:hover { color: #ff9c9c; background: rgba(224,107,107,.14); opacity: 1; }
+  .photos-panel:not(.managing) .photo-del { display: none; }
+  .photos-panel:not(.managing) .photo-item { grid-template-columns: auto auto minmax(0, 1fr); grid-template-areas: "check thumb name"; }
+  .photos-panel.compact:not(.managing) .photo-item { grid-template-columns: auto auto; grid-template-areas: "check thumb" "name name"; justify-content: center; }
+
+  /* ---- stage ---- */
+  .stage { display: flex; flex-direction: column; padding: 12px; overflow: hidden; }
+  .stage-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: none; margin-bottom: 8px; min-height: 30px; }
+  .current-name { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12.5px; color: #cfd2d4; }
+  #photoName { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 34vw; }
+  .lut-pill { flex: none; font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); border: 1px solid rgba(237,180,106,.3); white-space: nowrap; max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+  .view-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; flex-wrap: wrap; margin-bottom: 8px; }
+  .tool-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .zoom-val { font-size: 11.5px; color: var(--muted); min-width: 40px; text-align: center; font-variant-numeric: tabular-nums; }
+  .preview-wrap {
+    position: relative; flex: 1; min-height: 0;
+    border-radius: 10px; overflow: hidden;
+    background:
+      radial-gradient(circle at 50% 30%, #1c2025 0%, #131518 68%, #101214 100%);
+    border: 1px solid #1e2125;
+  }
+  #viewer { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; touch-action: none; user-select: none; cursor: grab; }
+  #viewer.dragging { cursor: grabbing; }
+  #viewer.picking { cursor: crosshair; }
+  .zoom-layer { position: relative; flex: none; width: 0; height: 0; transform-origin: center center; will-change: transform; }
+  .zoom-layer img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+  #previewEmpty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+  .split-line { position: absolute; z-index: 4; touch-action: none; }
+  .split-line::before { content: ""; position: absolute; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.5); }
+  .split-line.vertical::before { left: 50%; top: 0; bottom: 0; width: 2px; transform: translateX(-50%); }
+  .split-line.horizontal::before { top: 50%; left: 0; right: 0; height: 2px; transform: translateY(-50%); }
+  .split-line.vertical { cursor: ew-resize; }
+  .split-line.horizontal { cursor: ns-resize; }
+  .split-handle { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; transform: translate(-50%, -50%); border-radius: 50%; background: var(--accent); color: #1b150d; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; box-shadow: 0 0 0 2px rgba(0,0,0,.35); pointer-events: none; user-select: none; }
+  .controls { flex: none; padding-top: 10px; display: flex; flex-direction: column; gap: 10px; }
+  .strength-row { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
+  .strength-row input[type=range] { flex: 1; accent-color: var(--accent); height: 4px; cursor: pointer; }
+  .strength-row output { width: 42px; text-align: right; color: #d6d9db; font-variant-numeric: tabular-nums; }
+  .btn.active { background: var(--accent-soft); color: var(--accent); border-color: rgba(237,180,106,.55); }
+  .tone-box { border: 1px solid #23272b; border-radius: 10px; padding: 9px 10px 7px; background: #14171a; }
+  .tone-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 3px; }
+  .tone-title { font-size: 12px; color: #c8ccce; letter-spacing: .2px; }
+  .tone-actions { display: flex; gap: 6px; }
+  .tone-list { display: flex; flex-direction: column; gap: 7px; max-height: 128px; overflow-y: auto; margin-top: 7px; }
+  .tone-list:empty { display: none; }
+  .tone-row { display: flex; align-items: center; gap: 10px; padding: 2px 0; }
+  .swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(255,255,255,.78); flex: none; box-shadow: 0 0 0 1px rgba(0,0,0,.45); }
+  .tone-slider { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .tone-label { display: flex; justify-content: space-between; gap: 6px; font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .tone-label output { color: #d6d9db; font-variant-numeric: tabular-nums; }
+  .tone-slider input[type=range] { width: 100%; margin: 0; accent-color: var(--accent); height: 4px; cursor: pointer; }
+  .tone-remove { flex: none; width: 24px; height: 24px; padding: 0; border-radius: 7px; border: 1px solid #343a40; background: transparent; color: #b8bcc0; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  .tone-remove svg { display: block; }
+  .tone-remove:hover { background: #2a1f1f; border-color: #6b3e3e; color: #f0a5a5; }
+  .apply-row { display: flex; align-items: center; gap: 12px; }
+  .results { flex: none; margin-top: 10px; border-top: 1px solid #24282c; padding-top: 10px; max-height: 150px; overflow-y: auto; font-size: 12px; }
+  .results-title { color: #d8b07a; margin-bottom: 8px; font-size: 12px; }
+  .result-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+  .result-list li { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .result-list li span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #b4b8bb; }
+  .result-list .mini-link { flex: none; color: var(--accent); text-decoration: none; border-bottom: 1px dotted rgba(237,180,106,.5); font-size: 12px; }
+
+  /* ---- LUT panel ---- */
+  .lut-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; overflow-y: auto; min-height: 0; padding-right: 2px; align-content: start; }
+  .filter {
+    position: relative;
+    display: flex; flex-direction: column; gap: 4px; align-items: stretch; text-align: left;
+    background: #1b1e22; border: 1px solid #2a2e33; border-radius: 10px;
+    padding: 4px; color: var(--text); cursor: pointer; min-width: 0;
+    user-select: none;
+    transition: border-color .15s, background .15s, box-shadow .15s;
+  }
+  .filter:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .filter:hover { border-color: #4a5057; background: #20242a; }
+  .filter.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; background: #201c15; }
+  .filter.pinned { border-color: rgba(237, 180, 106, .38); }
+  .filter img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 6px; background: #25292e; display: block; }
+  .filter .fname { font-size: 11px; line-height: 1.3; padding: 1px 2px 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #cfd2d4; }
+  .pin-btn {
+    position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; padding: 0;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 50%; border: 1px solid rgba(255,255,255,.22);
+    background: rgba(0,0,0,.55); color: #f2f2f2; font-size: 14px; line-height: 1;
+    cursor: pointer; opacity: .72; z-index: 2;
+    transition: opacity .15s, background .15s, color .15s, border-color .15s;
+  }
+  .pin-btn:hover, .pin-btn:focus-visible { opacity: 1; background: rgba(0,0,0,.82); }
+  .pin-btn.pinned { opacity: 1; color: var(--accent); background: rgba(30,24,14,.9); border-color: rgba(237,180,106,.6); }
+  .lut-check { position: absolute; top: 9px; left: 9px; width: 16px; height: 16px; margin: 0; z-index: 2; accent-color: #e87373; cursor: pointer; }
+  .luts-panel:not(.managing) .lut-check { display: none; }
+
+  .photos-panel.compact { padding: 8px; }
+  .photos-panel.compact .panel-head h2 { display: none; }
+  .photos-panel.compact .panel-head .btn { width: 100%; }
+  .photos-panel.compact .photo-item { grid-template-columns: auto auto; grid-template-areas: "check thumb" "name name"; justify-content: center; gap: 4px 6px; padding: 4px; }
+  .photos-panel.compact .photo-item .name { text-align: center; font-size: 11px; }
+  .photos-panel.compact .photo-item .photo-del { position: absolute; top: 4px; right: 4px; }
+  .photos-panel.compact #photoEmpty { display: none; }
+  .luts-panel.single .lut-grid { grid-template-columns: 1fr; }
+  .luts-panel .panel-head { flex-wrap: wrap; }
+  .lut-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+  .luts-panel.compact { padding: 8px; }
+  .luts-panel.compact .panel-head { flex-direction: column; align-items: stretch; }
+  .luts-panel.compact .lut-actions { flex-direction: column; }
+  .luts-panel.compact .lut-actions .btn { width: 100%; }
+  .luts-panel.compact #lutEmpty { display: none; }
+
+  @media (max-width: 1120px) {
+    .app { padding: 10px; }
+  }
+  @media (max-width: 900px) {
+    .app { grid-template-columns: 1fr; row-gap: 10px; height: auto; min-height: 0; }
+    .resizer { display: none; }
+    .panel { max-height: 360px; }
+    .stage { min-height: 480px; }
+    .photo-list { flex-direction: row; overflow-x: auto; overflow-y: hidden; }
+    .photo-item { min-width: 72px; }
+    #photoName { max-width: 55vw; }
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo">L</span>
+    LUT 套片
+    <span class="tag">本地 · 照片</span>
+  </div>
+  <div id="status" class="status" role="status" aria-live="polite"></div>
+</header>
+
+<main class="app">
+  <aside class="panel photos-panel">
+    <div class="panel-head">
+      <h2>1 · 选照片</h2>
+      <label class="btn btn-ghost small">
+        <input id="photoInput" type="file" accept="image/*,.heic,.heif" multiple hidden>
+        添加照片
+      </label>
+    </div>
+    <div id="photoEmpty" class="empty">还没有照片。点「添加照片」；不管理时勾选用于套用，点底部「管理」可切换为删除勾选。</div>
+    <div id="photoSelBar" class="sel-bar" hidden>
+      <button id="photoAllBtn" class="btn btn-ghost small" type="button" title="选中全部照片">全选</button>
+      <button id="photoClearSelBtn" class="btn btn-ghost small" type="button" title="取消全部勾选" disabled>取消全选</button>
+      <button id="photoDelSelBtn" class="btn btn-ghost small danger" type="button" title="删除选中的照片" disabled hidden>删除所选</button>
+    </div>
+    <div id="photoList" class="photo-list"></div>
+    <div class="panel-foot">
+      <button id="photoManageBtn" class="btn btn-ghost small" type="button" title="管理照片：切换后勾选用于删除">管理</button>
+    </div>
+  </aside>
+
+  <div id="leftResizer" class="resizer" role="separator" aria-orientation="vertical" aria-label="调整选照片面板宽度" title="拖动调整「选照片」宽度（双击恢复默认）"></div>
+
+  <section class="stage">
+    <div class="stage-head">
+      <div class="current-name">
+        <span id="photoName">未选照片</span>
+        <span id="lutName" class="lut-pill" hidden></span>
+      </div>
+    </div>
+    <div class="view-toolbar">
+      <div class="tool-group">
+        <button id="holdBtn" class="btn btn-ghost small" disabled title="按住显示原图，松开回到修改后">按住看原图</button>
+        <button id="splitBtn" class="btn btn-ghost small" disabled title="显示可拖动的分割线，两侧分别看原图/修改后">分割对比</button>
+        <button id="splitDirBtn" class="btn btn-ghost small" hidden title="切换分割方向：左右 / 上下">左右</button>
+        <button id="splitSideBtn" class="btn btn-ghost small" hidden title="切换左边（或上边）显示原图还是修改后">左：原图</button>
+      </div>
+      <div class="tool-group">
+        <button id="zoomOutBtn" class="btn btn-ghost small" title="缩小" disabled>−</button>
+        <span id="zoomVal" class="zoom-val">100%</span>
+        <button id="zoomInBtn" class="btn btn-ghost small" title="放大" disabled>+</button>
+        <button id="zoomResetBtn" class="btn btn-ghost small" title="适应窗口" disabled>适应</button>
+      </div>
+    </div>
+    <div class="preview-wrap">
+      <div id="viewer" class="viewer">
+        <div id="layer" class="zoom-layer" hidden>
+          <img id="imgModified" alt="修改后" draggable="false" hidden>
+          <img id="imgOriginal" alt="原图" draggable="false" hidden>
+        </div>
+      </div>
+      <div id="previewEmpty" class="empty big">选一张照片 → 在右边挑一个 LUT</div>
+      <div id="splitLine" class="split-line" hidden><div id="splitHandle" class="split-handle">↔</div></div>
+    </div>
+    <div class="controls">
+      <div class="strength-row">
+        <span>整体强度</span>
+        <input id="strength" type="range" min="0" max="100" value="50" step="1" disabled>
+        <output id="strengthVal">50%</output>
+      </div>
+      <div class="tone-box">
+        <div class="tone-head">
+          <span class="tone-title">颜色微调</span>
+          <div class="tone-actions">
+            <button id="pickBtn" class="btn btn-ghost small" disabled title="在照片上点击取色">取色</button>
+            <button id="clearTones" class="btn btn-ghost small" hidden>清空</button>
+          </div>
+        </div>
+        <div id="toneHint" class="hint">点「取色」→ 点照片上的颜色：相近色用该行强度，其他颜色用上面的整体强度。</div>
+        <div id="toneList" class="tone-list"></div>
+      </div>
+      <div class="apply-row">
+        <button id="applyBtn" class="btn btn-primary" disabled>套用所选（0 张）</button>
+        <span id="applyStatus" class="hint"></span>
+      </div>
+    </div>
+    <div id="results" class="results" hidden></div>
+  </section>
+
+  <div id="rightResizer" class="resizer" role="separator" aria-orientation="vertical" aria-label="调整选 LUT 面板宽度" title="拖动调整「选 LUT」宽度（双击恢复默认）"></div>
+
+  <aside class="panel luts-panel">
+    <div class="panel-head">
+      <h2>2 · 选 LUT</h2>
+      <div class="lut-actions">
+        <label id="lutImportLabel" class="btn btn-ghost small" title="导入 LUT 文件（.cube / .zip）">
+          <input id="lutInput" type="file" accept=".cube,.zip" multiple hidden>
+          <span id="lutImportText">导入 LUT</span>
+        </label>
+        <label id="lutDirLabel" class="btn btn-ghost small" title="选择文件夹，一键导入里面的 .cube / .zip">
+          <input id="lutDirInput" type="file" webkitdirectory directory multiple hidden>
+          <span id="lutImportDirText">导入文件夹</span>
+        </label>
+      </div>
+    </div>
+    <div id="lutErrors" class="warning" hidden></div>
+    <div id="lutSelBar" class="sel-bar" hidden>
+      <button id="lutAllBtn" class="btn btn-ghost small" type="button" title="选中全部 LUT">全选</button>
+      <button id="lutClearSelBtn" class="btn btn-ghost small" type="button" title="取消全部勾选" disabled>取消全选</button>
+      <button id="lutDelSelBtn" class="btn btn-ghost small danger" type="button" title="删除选中的 LUT" disabled>删除所选</button>
+    </div>
+    <div id="lutList" class="lut-grid"></div>
+    <div id="lutEmpty" class="empty" hidden>还没有 LUT。点上面的「导入 LUT」或「导入文件夹」。</div>
+    <div class="panel-foot">
+      <button id="lutManageBtn" class="btn btn-ghost small" type="button" title="管理 LUT：勾选 / 全选 / 删除">管理</button>
+    </div>
+  </aside>
+</main>
+
+<div id="lutMenu" class="context-menu" hidden>
+  <button id="lutMenuRename" type="button">重命名</button>
+  <button id="lutMenuFav" type="button">收藏</button>
+  <button id="lutMenuUnfav" type="button">取消收藏</button>
+  <span class="menu-sep" aria-hidden="true"></span>
+  <button id="lutMenuDelete" type="button" class="danger">删除</button>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const $ = (id) => document.getElementById(id);
+  const state = {
+    photos: [],
+    currentPhotoId: null,
+    checked: new Set(),
+    manageChecked: new Set(),
+    photoMode: 'none',
+    luts: [],
+    lutErrors: [],
+    lutChecked: new Set(),
+    lutManage: false,
+    selectedLutId: null,
+    strength: 0.5,
+    holdOriginal: false,
+    splitMode: false,
+    splitOrientation: 'vertical',
+    splitOriginalFirst: true,
+    splitPos: 0.5,
+    splitActive: false,
+    zoom: 1,
+    panX: 0,
+    panY: 0,
+    fitW: 0,
+    fitH: 0,
+    imgNaturalW: 0,
+    imgNaturalH: 0,
+    pointer: null,
+    splitDrag: null,
+    hiRes: null,
+    busy: false,
+    previewTimer: 0,
+    adjustments: [],
+    pickMode: false,
+  };
+
+  const currentPhoto = () => state.photos.find((p) => p.id === state.currentPhotoId) || null;
+  const currentLut = () => state.luts.find((l) => l.id === state.selectedLutId) || null;
+
+  // ---------------- resizable side panels
+  const PANEL_DEFAULTS = { left: 250, right: 320 };
+  const PANEL_LIMITS = { leftMin: 96, leftMax: 500, rightMin: 128, rightMax: 560, stageMin: 360 };
+  const panelUi = { left: PANEL_DEFAULTS.left, right: PANEL_DEFAULTS.right };
+  const appEl = document.querySelector('.app');
+  const photosPanel = document.querySelector('.photos-panel');
+  const lutsPanel = document.querySelector('.luts-panel');
+
+  function updatePanelModes(left, right) {
+    const mobile = window.innerWidth <= 900;
+    photosPanel.classList.toggle('compact', !mobile && left < 170);
+    lutsPanel.classList.toggle('single', !mobile && right < 220);
+    lutsPanel.classList.toggle('compact', !mobile && right < 190);
+    const label = $('lutImportText');
+    if (label) {
+      const text = (!mobile && right < 140) ? '导入' : '导入 LUT';
+      if (label.textContent !== text) label.textContent = text;
+    }
+  }
+
+  function loadPanelWidths() {
+    try {
+      const l = Number(localStorage.getItem('lut-app.leftWidth'));
+      const r = Number(localStorage.getItem('lut-app.rightWidth'));
+      if (Number.isFinite(l) && l > 0) panelUi.left = l;
+      if (Number.isFinite(r) && r > 0) panelUi.right = r;
+    } catch (e) { /* ignore */ }
+  }
+
+  function savePanelWidths() {
+    try {
+      localStorage.setItem('lut-app.leftWidth', String(Math.round(panelUi.left)));
+      localStorage.setItem('lut-app.rightWidth', String(Math.round(panelUi.right)));
+    } catch (e) { /* ignore */ }
+  }
+
+  function clampPanelWidths(l, r) {
+    let left = Math.min(PANEL_LIMITS.leftMax, Math.max(PANEL_LIMITS.leftMin, l));
+    let right = Math.min(PANEL_LIMITS.rightMax, Math.max(PANEL_LIMITS.rightMin, r));
+    if (window.innerWidth > 900) {
+      const cs = getComputedStyle(appEl);
+      const pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+      const avail = appEl.clientWidth - pad - 28; // two 14px resizer columns
+      const totalMax = Math.max(
+        PANEL_LIMITS.leftMin + PANEL_LIMITS.rightMin,
+        avail - PANEL_LIMITS.stageMin
+      );
+      if (left + right > totalMax) {
+        const scale = totalMax / (left + right);
+        left = Math.floor(left * scale);
+        right = Math.floor(right * scale);
+        left = Math.min(PANEL_LIMITS.leftMax, Math.max(PANEL_LIMITS.leftMin, left));
+        right = Math.min(PANEL_LIMITS.rightMax, Math.max(PANEL_LIMITS.rightMin, right));
+        while (left + right > totalMax) {
+          if (right > PANEL_LIMITS.rightMin) right--;
+          else if (left > PANEL_LIMITS.leftMin) left--;
+          else break;
+        }
+      }
+    }
+    return { left: Math.round(left), right: Math.round(right) };
+  }
+
+  function setPanelWidths(left, right, persist) {
+    const eff = clampPanelWidths(left, right);
+    panelUi.left = eff.left;
+    panelUi.right = eff.right;
+    appEl.style.setProperty('--left-w', eff.left + 'px');
+    appEl.style.setProperty('--right-w', eff.right + 'px');
+    updatePanelModes(eff.left, eff.right);
+    if (persist) savePanelWidths();
+  }
+
+  function bindPanelResizer(el, side) {
+    el.addEventListener('pointerdown', (ev) => {
+      if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+      ev.preventDefault();
+      el.classList.add('dragging');
+      document.body.classList.add('resizing');
+      try { el.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+      const startX = ev.clientX;
+      const startL = panelUi.left;
+      const startR = panelUi.right;
+      const move = (e) => {
+        if (e.pointerId !== ev.pointerId) return;
+        const dx = e.clientX - startX;
+        if (side === 'left') setPanelWidths(startL + dx, startR, false);
+        else setPanelWidths(startL, startR - dx, false);
+      };
+      const end = () => {
+        el.classList.remove('dragging');
+        document.body.classList.remove('resizing');
+        el.removeEventListener('pointermove', move);
+        el.removeEventListener('pointerup', end);
+        el.removeEventListener('pointercancel', end);
+        el.removeEventListener('lostpointercapture', end);
+        try { el.releasePointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+        setPanelWidths(panelUi.left, panelUi.right, true);
+      };
+      el.addEventListener('pointermove', move);
+      el.addEventListener('pointerup', end);
+      el.addEventListener('pointercancel', end);
+      el.addEventListener('lostpointercapture', end);
+    });
+    el.addEventListener('dblclick', () => {
+      if (side === 'left') setPanelWidths(PANEL_DEFAULTS.left, panelUi.right, true);
+      else setPanelWidths(panelUi.left, PANEL_DEFAULTS.right, true);
+    });
+  }
+
+  loadPanelWidths();
+  setPanelWidths(panelUi.left, panelUi.right, false);
+  bindPanelResizer($('leftResizer'), 'left');
+  bindPanelResizer($('rightResizer'), 'right');
+  window.addEventListener('resize', () => setPanelWidths(panelUi.left, panelUi.right, false));
+
+  function adjustmentsForServer() {
+    return state.adjustments.map((a) => ({
+      rgb: a.rgb,
+      strength: a.strength,
+      tolerance: a.tol,
+    }));
+  }
+
+  function renderToneRows() {
+    const list = $('toneList');
+    list.innerHTML = '';
+    $('toneHint').hidden = state.adjustments.length > 0;
+    $('clearTones').hidden = state.adjustments.length === 0;
+
+    const makeSlider = (labelText, value, min, max, format, onInput) => {
+      const wrap = document.createElement('div');
+      wrap.className = 'tone-slider';
+      const label = document.createElement('div');
+      label.className = 'tone-label';
+      const txt = document.createElement('span');
+      txt.textContent = labelText;
+      const out = document.createElement('output');
+      out.textContent = format(value);
+      label.append(txt, out);
+      const input = document.createElement('input');
+      input.type = 'range';
+      input.min = String(min);
+      input.max = String(max);
+      input.step = '1';
+      input.value = String(value);
+      input.setAttribute('aria-label', labelText);
+      input.addEventListener('input', () => {
+        out.textContent = format(Number(input.value));
+        onInput(Number(input.value));
+      });
+      wrap.append(label, input);
+      return wrap;
+    };
+
+    for (const a of state.adjustments) {
+      const row = document.createElement('div');
+      row.className = 'tone-row';
+
+      const sw = document.createElement('span');
+      sw.className = 'swatch';
+      sw.style.background = a.hex;
+      sw.title = a.hex;
+
+      const sSlider = makeSlider(
+        '该色强度',
+        Math.round(a.strength * 100),
+        0,
+        100,
+        (v) => v + '%',
+        (v) => { a.strength = v / 100; schedulePreview(); }
+      );
+
+      const tSlider = makeSlider(
+        '范围',
+        Math.round(a.tol),
+        4,
+        60,
+        (v) => String(v),
+        (v) => { a.tol = v; schedulePreview(); }
+      );
+      tSlider.title = '相近颜色的范围（ΔE 4–60；越大，包含的颜色越多）';
+      sSlider.title = '这个颜色范围内的 LUT 强度；范围外的颜色用「整体强度」';
+
+      const rm = document.createElement('button');
+      rm.type = 'button';
+      rm.className = 'tone-remove';
+      rm.innerHTML =
+        '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">' +
+        '<path d="M1.2 1.2L8.8 8.8M8.8 1.2L1.2 8.8" stroke="currentColor" ' +
+        'stroke-width="1.5" stroke-linecap="round"/></svg>';
+      rm.title = '移除这个颜色';
+      rm.setAttribute('aria-label', '移除取色 ' + a.hex);
+      rm.addEventListener('click', () => {
+        state.adjustments = state.adjustments.filter((x) => x.id !== a.id);
+        renderToneRows();
+        loadPreview();
+        updateChrome();
+      });
+
+      row.append(sw, sSlider, tSlider, rm);
+      list.appendChild(row);
+    }
+  }
+
+  function togglePickMode() {
+    const p = currentPhoto();
+    const l = currentLut();
+    if (!(p && l)) { setStatus('先选照片和 LUT', 'warn'); return; }
+    if (state.busy) return;
+    if (!state.pickMode && state.adjustments.length >= 12) {
+      setStatus('最多做 12 个颜色微调', 'warn');
+      return;
+    }
+    state.pickMode = !state.pickMode;
+    state.holdOriginal = false;
+    state.pointer = null;
+    if (state.pickMode) loadHiResOriginal().catch(() => { /* fall back to /api/sample on click */ });
+    setStatus(state.pickMode ? '取色中：点/拖看位置，单击取原图颜色；滚轮可放大' : '已取消取色');
+    loadPreview();
+    updateChrome();
+  }
+
+  function setStatus(text, kind = '') {
+    const el = $('status');
+    el.textContent = text || '';
+    el.className = 'status ' + kind;
+  }
+
+  async function api(url, options) {
+    const res = await fetch(url, options);
+    let body = null;
+    try { body = await res.json(); } catch (e) { /* not JSON */ }
+    if (!res.ok) throw new Error((body && body.error) || ('HTTP ' + res.status));
+    return body;
+  }
+
+  // ---------------- photos
+  function renderPhotos() {
+    const list = $('photoList');
+    list.innerHTML = '';
+    $('photoEmpty').hidden = state.photos.length > 0;
+    const manage = state.photoMode === 'manage';
+    $('photoSelBar').hidden = state.photos.length === 0;
+
+    for (const p of state.photos) {
+      const item = document.createElement('div');
+      item.className = 'photo-item' + (p.id === state.currentPhotoId ? ' active' : '');
+      item.dataset.id = p.id;
+
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.className = 'photo-check';
+      cb.checked = (manage ? state.manageChecked : state.checked).has(p.id);
+      cb.title = manage ? '勾选后可批量删除' : '勾选 = 一起套用';
+      cb.setAttribute('aria-label', (manage ? '选择删除 ' : '套用 ') + p.name);
+
+      const img = document.createElement('img');
+      img.className = 'photo-thumb';
+      img.src = '/api/original?photo=' + encodeURIComponent(p.id) + '&size=120';
+      img.loading = 'lazy';
+      img.alt = '';
+
+      const nm = document.createElement('span');
+      nm.className = 'name';
+      nm.textContent = p.name;
+      nm.title = p.name;
+
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'photo-del';
+      del.title = '删除照片';
+      del.textContent = '×';
+      del.setAttribute('aria-label', '删除照片 ' + p.name);
+      del.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        deletePhoto(p.id);
+      });
+
+      item.append(cb, img, nm, del);
+      item.addEventListener('click', (ev) => {
+        if (ev.target instanceof HTMLInputElement) {
+          if (manage) {
+            if (ev.target.checked) state.manageChecked.add(p.id);
+            else state.manageChecked.delete(p.id);
+          } else if (ev.target.checked) {
+            state.checked.add(p.id);
+          } else {
+            state.checked.delete(p.id);
+          }
+          updateChrome();
+          return;
+        }
+        selectPhoto(p.id);
+      });
+      list.appendChild(item);
+    }
+  }
+
+  function updateChrome() {
+    const p = currentPhoto();
+    const l = currentLut();
+    const hasLut = !!(p && l);
+    const photoCheckedCount = state.photos.filter((x) => state.checked.has(x.id)).length;
+    const manageCheckedCount = state.photos.filter((x) => state.manageChecked.has(x.id)).length;
+    const canPhotoManage = state.photos.length > 0;
+    if (!canPhotoManage) {
+      state.photoMode = 'none';
+      state.manageChecked = new Set();
+    }
+    const canLutManage = state.luts.length > 0 && !!p;
+    if (!canLutManage) {
+      state.lutManage = false;
+      state.lutChecked = new Set();
+    }
+    const lutCheckedCount = state.lutChecked.size;
+    const managePhotos = state.photoMode === 'manage';
+
+    photosPanel.classList.toggle('managing', managePhotos);
+    lutsPanel.classList.toggle('managing', state.lutManage);
+    $('photoSelBar').hidden = state.photos.length === 0;
+    $('photoAllBtn').disabled = state.photos.length === 0;
+    $('photoClearSelBtn').disabled = (managePhotos ? manageCheckedCount : photoCheckedCount) === 0;
+    $('photoDelSelBtn').hidden = !managePhotos;
+    $('photoDelSelBtn').disabled = manageCheckedCount === 0 || state.busy;
+    $('photoDelSelBtn').textContent = manageCheckedCount ? ('删除所选（' + manageCheckedCount + '）') : '删除所选';
+    $('photoManageBtn').disabled = !canPhotoManage;
+    $('photoManageBtn').textContent = managePhotos ? '完成' : '管理';
+    $('photoManageBtn').classList.toggle('active', managePhotos);
+    $('lutSelBar').hidden = !state.lutManage;
+    $('lutAllBtn').disabled = state.luts.length === 0 || !p;
+    $('lutClearSelBtn').disabled = lutCheckedCount === 0;
+    $('lutDelSelBtn').disabled = lutCheckedCount === 0 || state.busy;
+    $('lutDelSelBtn').textContent = lutCheckedCount ? ('删除所选（' + lutCheckedCount + '）') : '删除所选';
+    $('lutManageBtn').disabled = !canLutManage;
+    $('lutManageBtn').textContent = state.lutManage ? '完成' : '管理';
+    $('lutManageBtn').classList.toggle('active', state.lutManage);
+
+    $('photoName').textContent = p ? p.name : '未选照片';
+    const pill = $('lutName');
+    if (l) { pill.textContent = l.name; pill.hidden = false; }
+    else { pill.hidden = true; }
+
+    $('strength').disabled = !hasLut || state.pickMode;
+    $('strength').value = String(Math.round(state.strength * 100));
+    $('strengthVal').textContent = Math.round(state.strength * 100) + '%';
+
+    $('holdBtn').disabled = !hasLut || state.busy;
+    $('splitBtn').disabled = !hasLut || state.busy;
+    $('splitBtn').classList.toggle('active', state.splitMode);
+    $('splitDirBtn').hidden = !state.splitMode || !hasLut;
+    $('splitSideBtn').hidden = !state.splitMode || !hasLut;
+    $('splitDirBtn').textContent = state.splitOrientation === 'vertical' ? '左右' : '上下';
+    $('splitSideBtn').textContent = state.splitOrientation === 'vertical'
+      ? (state.splitOriginalFirst ? '左：原图' : '左：修改后')
+      : (state.splitOriginalFirst ? '上：原图' : '上：修改后');
+
+    $('zoomOutBtn').disabled = !p;
+    $('zoomInBtn').disabled = !p;
+    $('zoomResetBtn').disabled = !p;
+    $('zoomVal').textContent = Math.round(state.zoom * 100) + '%';
+
+    $('pickBtn').disabled = !hasLut || state.busy;
+    $('pickBtn').textContent = state.pickMode ? '取消取色' : '取色';
+    $('pickBtn').classList.toggle('active', state.pickMode);
+    $('clearTones').hidden = state.adjustments.length === 0;
+    $('clearTones').disabled = state.busy;
+    $('viewer').classList.toggle('picking', state.pickMode);
+
+    const applyCount = photoCheckedCount > 0 ? photoCheckedCount : (p ? 1 : 0);
+    $('applyBtn').disabled = !(hasLut && applyCount > 0 && !state.busy && !state.pickMode && !managePhotos);
+    if (state.busy) $('applyBtn').textContent = '套用中…';
+    else if (photoCheckedCount > 0) $('applyBtn').textContent = '套用所选（' + photoCheckedCount + ' 张）';
+    else if (p) $('applyBtn').textContent = '套用当前照片';
+    else $('applyBtn').textContent = '套用所选（0 张）';
+  }
+
+  function setPhotoMode(next) {
+    const target = state.photoMode === next ? 'none' : next;
+    if (state.photoMode === 'manage' || target === 'manage') state.manageChecked = new Set();
+    state.photoMode = target;
+    renderPhotos();
+    updateChrome();
+  }
+
+  function selectAllPhotos() {
+    if (!state.photos.length) return;
+    if (state.photoMode === 'manage') {
+      state.manageChecked = new Set(state.photos.map((p) => p.id));
+    } else {
+      state.checked = new Set(state.photos.map((p) => p.id));
+    }
+    renderPhotos();
+    updateChrome();
+  }
+
+  function clearAllPhotos() {
+    if (!state.photos.length) return;
+    if (state.photoMode === 'manage') state.manageChecked = new Set();
+    else state.checked = new Set();
+    renderPhotos();
+    updateChrome();
+  }
+
+  async function deletePhotosByIds(ids, okText) {
+    if (!ids.length) return false;
+    if (state.busy) { setStatus('正在套用，先等它完成', 'warn'); return false; }
+    try {
+      await api('/api/photos/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids }),
+      });
+    } catch (e) {
+      setStatus('删除照片失败：' + e.message, 'error');
+      return false;
+    }
+    const wasCurrent = state.currentPhotoId && ids.includes(state.currentPhotoId);
+    state.photos = state.photos.filter((p) => !ids.includes(p.id));
+    ids.forEach((id) => {
+      state.checked.delete(id);
+      state.manageChecked.delete(id);
+    });
+    if (wasCurrent) {
+      state.currentPhotoId = state.photos.length ? state.photos[0].id : null;
+      state.pickMode = false;
+      state.holdOriginal = false;
+      state.pointer = null;
+      state.zoom = 1;
+      state.panX = 0;
+      state.panY = 0;
+      state.hiRes = null;
+    }
+    renderPhotos();
+    if (wasCurrent) {
+      renderFilters();
+      loadPreview();
+      applyTransform();
+    }
+    updateChrome();
+    setStatus(okText || '已删除照片', 'ok');
+    return true;
+  }
+
+  async function deletePhoto(id) {
+    const p = state.photos.find((x) => x.id === id);
+    if (!p) return;
+    if (!window.confirm('从应用里删除照片「' + p.name + '」？')) return;
+    await deletePhotosByIds([id], '已删除照片：' + p.name);
+  }
+
+  async function deleteSelectedPhotos() {
+    const ids = state.photos.filter((p) => state.manageChecked.has(p.id)).map((p) => p.id);
+    if (!ids.length) return;
+    if (!window.confirm('删除所选 ' + ids.length + ' 张照片？')) return;
+    await deletePhotosByIds(ids, '已删除 ' + ids.length + ' 张照片');
+  }
+
+  function selectPhoto(id) {
+    if (!state.photos.some((p) => p.id === id)) return;
+    state.currentPhotoId = id;
+    state.pickMode = false;
+    state.holdOriginal = false;
+    state.pointer = null;
+    state.zoom = 1;
+    state.panX = 0;
+    state.panY = 0;
+    state.hiRes = null;
+    renderPhotos();
+    renderFilters();
+    loadPreview();
+    applyTransform();
+    updateChrome();
+  }
+
+  async function refreshPhotos() {
+    const j = await api('/api/photos');
+    state.photos = j.photos || [];
+    state.checked = new Set(state.photos.map((p) => p.id));
+    state.manageChecked = new Set(
+      Array.from(state.manageChecked).filter((id) => state.photos.some((p) => p.id === id))
+    );
+    if (!state.currentPhotoId || !state.photos.some((p) => p.id === state.currentPhotoId)) {
+      state.currentPhotoId = state.photos.length ? state.photos[0].id : null;
+    }
+    renderPhotos();
+    renderFilters();
+    loadPreview();
+    updateChrome();
+  }
+
+  async function uploadPhotos(files) {
+    if (!files.length) return;
+    let ok = 0;
+    const errs = [];
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      setStatus('上传中… ' + (i + 1) + '/' + files.length);
+      try {
+        const res = await fetch('/api/photos', {
+          method: 'POST',
+          headers: {
+            'Content-Type': f.type || 'application/octet-stream',
+            'X-Filename': encodeURIComponent(f.name),
+          },
+          body: f,
+        });
+        const body = await res.json().catch(() => null);
+        if (!res.ok) throw new Error((body && body.error) || ('HTTP ' + res.status));
+        ok++;
+      } catch (e) {
+        errs.push(f.name + ': ' + e.message);
+      }
+    }
+    try { await refreshPhotos(); }
+    catch (e) { setStatus('刷新照片失败：' + e.message, 'error'); return; }
+    setStatus(
+      ok ? ('已添加 ' + ok + ' 张' + (errs.length ? '，' + errs.length + ' 张失败' : ''))
+         : ('没有照片添加成功' + (errs.length ? '：' + errs[0] : '')),
+      errs.length ? 'warn' : 'ok'
+    );
+    if (errs.length) console.warn(errs);
+  }
+
+  // ---------------- LUTs
+  function applyLutsResponse(j) {
+    state.luts = j.luts || [];
+    const lutIds = new Set(state.luts.map((l) => l.id));
+    for (const id of Array.from(state.lutChecked)) {
+      if (!lutIds.has(id)) state.lutChecked.delete(id);
+    }
+    state.lutErrors = j.errors || [];
+    if (state.selectedLutId && !state.luts.some((l) => l.id === state.selectedLutId)) {
+      state.selectedLutId = null;
+    }
+    const errBox = $('lutErrors');
+    if (state.lutErrors.length) {
+      errBox.hidden = false;
+      errBox.textContent = state.lutErrors.length + ' 个文件读不了：' +
+        state.lutErrors.slice(0, 5).map((e) => (e.file + '：' + e.error)).join('；') +
+        (state.lutErrors.length > 5 ? ' …' : '');
+    } else {
+      errBox.hidden = true;
+      errBox.textContent = '';
+    }
+  }
+
+  const pinnedLuts = new Set();
+  let lutMenuId = null;
+
+  function loadPinnedLuts() {
+    try {
+      const arr = JSON.parse(localStorage.getItem('lut-app.pinned') || '[]');
+      if (Array.isArray(arr)) {
+        arr.forEach((id) => { if (typeof id === 'string') pinnedLuts.add(id); });
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  function savePinnedLuts() {
+    try {
+      localStorage.setItem('lut-app.pinned', JSON.stringify(Array.from(pinnedLuts)));
+    } catch (e) { /* ignore */ }
+  }
+
+  function sortedLuts() {
+    return state.luts
+      .map((lut, index) => ({ lut, index, pinned: pinnedLuts.has(lut.id) }))
+      .sort((a, b) => {
+        if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+        return a.index - b.index;
+      })
+      .map((item) => item.lut);
+  }
+
+  function setPinButton(pin, lut) {
+    const pinned = pinnedLuts.has(lut.id);
+    pin.classList.toggle('pinned', pinned);
+    pin.textContent = pinned ? '★' : '☆';
+    pin.title = pinned ? '取消置顶' : '置顶';
+    pin.setAttribute('aria-label', (pinned ? '取消置顶 ' : '置顶 ') + lut.name);
+    pin.setAttribute('aria-pressed', pinned ? 'true' : 'false');
+  }
+
+  function makePinButton(lut) {
+    const pin = document.createElement('button');
+    pin.type = 'button';
+    pin.className = 'pin-btn';
+    setPinButton(pin, lut);
+    pin.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      togglePin(lut.id);
+    });
+    pin.addEventListener('keydown', (ev) => ev.stopPropagation());
+    return pin;
+  }
+
+  function togglePin(id) {
+    if (pinnedLuts.has(id)) pinnedLuts.delete(id);
+    else pinnedLuts.add(id);
+    savePinnedLuts();
+
+    const list = $('lutList');
+    const cards = new Map();
+    list.querySelectorAll('.filter').forEach((el) => cards.set(el.dataset.lut, el));
+    const lut = state.luts.find((l) => l.id === id);
+    const card = cards.get(id);
+    if (card && lut) {
+      card.classList.toggle('pinned', pinnedLuts.has(id));
+      const pin = card.querySelector('.pin-btn');
+      if (pin) setPinButton(pin, lut);
+    }
+    if (!cards.size) return;
+    for (const item of sortedLuts()) {
+      const el = cards.get(item.id);
+      if (el) list.appendChild(el);
+    }
+  }
+
+  function hideLutMenu() {
+    const menu = $('lutMenu');
+    if (menu) menu.hidden = true;
+    lutMenuId = null;
+  }
+
+  function openLutMenu(lutId, x, y) {
+    if (!state.luts.some((l) => l.id === lutId)) return;
+    const menu = $('lutMenu');
+    lutMenuId = lutId;
+    const pinned = pinnedLuts.has(lutId);
+    $('lutMenuFav').hidden = pinned;
+    $('lutMenuUnfav').hidden = !pinned;
+    menu.hidden = false;
+    const rect = menu.getBoundingClientRect();
+    menu.style.left = Math.max(6, Math.min(x, window.innerWidth - rect.width - 6)) + 'px';
+    menu.style.top = Math.max(6, Math.min(y, window.innerHeight - rect.height - 6)) + 'px';
+  }
+
+  function setLutPinned(lutId, pinned) {
+    const lut = state.luts.find((l) => l.id === lutId);
+    if (!lut) return;
+    if (pinnedLuts.has(lutId) === pinned) return;
+    togglePin(lutId);
+    setStatus(pinned ? ('已收藏 LUT：' + lut.name) : ('已取消收藏 LUT：' + lut.name), 'ok');
+  }
+
+  function beginLutRename(lutId) {
+    const lut = state.luts.find((l) => l.id === lutId);
+    if (!lut) return;
+    hideLutMenu();
+    const card = Array.from(document.querySelectorAll('#lutList .filter'))
+      .find((el) => el.dataset.lut === lutId);
+    const span = card && card.querySelector('.fname');
+    if (!card || !span) return;
+    const existing = document.querySelector('.lut-rename-input');
+    if (existing) existing.blur();
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'lut-rename-input';
+    input.value = lut.name;
+    input.maxLength = 80;
+    input.setAttribute('aria-label', '重命名 LUT');
+    span.replaceWith(input);
+    let done = false;
+
+    const restore = () => {
+      const s = document.createElement('span');
+      s.className = 'fname';
+      s.textContent = lut.name;
+      if (input.parentNode) input.replaceWith(s);
+    };
+    const finish = async (commit) => {
+      if (done) return;
+      done = true;
+      const value = input.value.trim();
+      if (!commit || !value || value === lut.name) { restore(); return; }
+      try {
+        await api('/api/luts/rename', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: lutId, name: value }),
+        });
+        setStatus('已重命名 LUT：' + value, 'ok');
+        await refreshLuts();
+      } catch (e) {
+        setStatus('重命名失败：' + e.message, 'error');
+        restore();
+      }
+    };
+
+    input.addEventListener('click', (ev) => ev.stopPropagation());
+    input.addEventListener('dblclick', (ev) => ev.stopPropagation());
+    input.addEventListener('keydown', (ev) => {
+      ev.stopPropagation();
+      if (ev.key === 'Enter') { ev.preventDefault(); finish(true); }
+      else if (ev.key === 'Escape') { ev.preventDefault(); finish(false); }
+    });
+    input.addEventListener('blur', () => finish(true));
+    input.focus();
+    input.select();
+  }
+
+  function renderFilters() {
+    hideLutMenu();
+    const list = $('lutList');
+    const photo = currentPhoto();
+    $('lutEmpty').hidden = state.luts.length !== 0;
+
+    if (!state.luts.length) { list.innerHTML = ''; return; }
+    if (!photo) {
+      list.innerHTML = '<div class="empty">先选一张照片，这里会显示每个 LUT 的预览</div>';
+      return;
+    }
+
+    list.innerHTML = '';
+    const frag = document.createDocumentFragment();
+    for (const lut of sortedLuts()) {
+      const card = document.createElement('div');
+      card.tabIndex = 0;
+      card.setAttribute('role', 'button');
+      card.className = 'filter' + (lut.id === state.selectedLutId ? ' selected' : '') +
+        (pinnedLuts.has(lut.id) ? ' pinned' : '');
+      card.dataset.lut = lut.id;
+      card.title = lut.name + (lut.file && lut.file !== lut.name ? '\n' + lut.file : '');
+
+      const img = document.createElement('img');
+      img.loading = 'lazy';
+      img.alt = '';
+      img.src = '/api/thumb?photo=' + encodeURIComponent(photo.id) +
+        '&lut=' + encodeURIComponent(lut.id) + '&size=180&strength=1&v=' + lut.mtime;
+
+      const chk = document.createElement('input');
+      chk.type = 'checkbox';
+      chk.className = 'lut-check';
+      chk.checked = state.lutChecked.has(lut.id);
+      chk.title = '勾选后可批量删除';
+      chk.setAttribute('aria-label', '选择 LUT ' + lut.name);
+      chk.addEventListener('click', (ev) => ev.stopPropagation());
+      chk.addEventListener('change', () => {
+        if (chk.checked) state.lutChecked.add(lut.id);
+        else state.lutChecked.delete(lut.id);
+        updateChrome();
+      });
+
+      const span = document.createElement('span');
+      span.className = 'fname';
+      span.textContent = lut.name;
+
+      card.append(img, makePinButton(lut), chk, span);
+      card.addEventListener('click', () => selectLut(lut.id));
+      card.addEventListener('keydown', (ev) => {
+        if (ev.target !== card) return;
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          selectLut(lut.id);
+        }
+      });
+      card.addEventListener('dblclick', (ev) => {
+        if (ev.target.closest('.pin-btn, .lut-check, .lut-rename-input')) return;
+        ev.preventDefault();
+        beginLutRename(lut.id);
+      });
+      card.addEventListener('contextmenu', (ev) => {
+        ev.preventDefault();
+        openLutMenu(lut.id, ev.clientX, ev.clientY);
+      });
+      frag.appendChild(card);
+    }
+    list.appendChild(frag);
+  }
+
+  function selectLut(id) {
+    if (!currentPhoto()) { setStatus('先在左边选一张照片', 'warn'); return; }
+    if (!state.luts.some((l) => l.id === id)) return;
+    state.selectedLutId = id;
+    state.pickMode = false;
+    state.holdOriginal = false;
+    document.querySelectorAll('.filter').forEach((el) => {
+      el.classList.toggle('selected', el.dataset.lut === id);
+    });
+    loadPreview();
+    updateChrome();
+  }
+
+  async function refreshLuts() {
+    const j = await api('/api/luts');
+    applyLutsResponse(j);
+    renderFilters();
+    updateChrome();
+  }
+
+  function syncLutChecks() {
+    document.querySelectorAll('#lutList .filter').forEach((card) => {
+      const cb = card.querySelector('.lut-check');
+      if (cb) cb.checked = state.lutChecked.has(card.dataset.lut);
+    });
+  }
+
+  function selectAllLuts() {
+    if (!state.luts.length) return;
+    state.lutChecked = new Set(state.luts.map((l) => l.id));
+    syncLutChecks();
+    updateChrome();
+  }
+
+  function clearAllLuts() {
+    state.lutChecked = new Set();
+    syncLutChecks();
+    updateChrome();
+  }
+
+  async function deleteLutsByIds(ids, okText) {
+    if (!ids.length) return false;
+    if (state.busy) { setStatus('正在套用，先等它完成', 'warn'); return false; }
+    try {
+      await api('/api/luts/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids }),
+      });
+    } catch (e) {
+      setStatus('删除 LUT 失败：' + e.message, 'error');
+      return false;
+    }
+    const wasSelected = state.selectedLutId && ids.includes(state.selectedLutId);
+    ids.forEach((id) => {
+      state.lutChecked.delete(id);
+      pinnedLuts.delete(id);
+      if (state.selectedLutId === id) state.selectedLutId = null;
+    });
+    savePinnedLuts();
+    if (wasSelected) {
+      state.pickMode = false;
+      state.holdOriginal = false;
+    }
+    try { await refreshLuts(); }
+    catch (e) {
+      setStatus('LUT 已删除，但刷新列表失败：' + e.message, 'error');
+      return false;
+    }
+    if (wasSelected) loadPreview();
+    updateChrome();
+    setStatus(okText || '已删除 LUT', 'ok');
+    return true;
+  }
+
+  async function deleteSelectedLuts() {
+    const ids = state.luts.filter((l) => state.lutChecked.has(l.id)).map((l) => l.id);
+    if (!ids.length) return;
+    if (!window.confirm('删除所选 ' + ids.length + ' 个 LUT？\n会删掉 luts/ 里的 .cube 文件，不能恢复。')) return;
+    await deleteLutsByIds(ids, '已删除 ' + ids.length + ' 个 LUT');
+  }
+
+  async function deleteLutById(id) {
+    const lut = state.luts.find((l) => l.id === id);
+    if (!lut) return;
+    if (!window.confirm('删除 LUT「' + lut.name + '」？\n会删掉 luts/ 里的 .cube 文件，不能恢复。')) return;
+    await deleteLutsByIds([id], '已删除 LUT：' + lut.name);
+  }
+
+  async function uploadLutFiles(files) {
+    if (!files.length) return;
+    let added = 0;
+    const errs = [];
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      setStatus('导入 LUT… ' + (i + 1) + '/' + files.length);
+      try {
+        const res = await fetch('/api/luts', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            'X-Filename': encodeURIComponent(f.name),
+          },
+          body: f,
+        });
+        const body = await res.json().catch(() => null);
+        if (!res.ok) throw new Error((body && body.error) || ('HTTP ' + res.status));
+        added += (body.added || []).length;
+        (body.errors || []).forEach((x) => errs.push(x));
+      } catch (e) {
+        errs.push(f.name + ': ' + e.message);
+      }
+    }
+    try { await refreshLuts(); }
+    catch (e) { setStatus('刷新 LUT 失败：' + e.message, 'error'); return; }
+    setStatus(
+      added ? ('已导入 ' + added + ' 个 LUT' + (errs.length ? '，' + errs.length + ' 个问题' : ''))
+            : ('没有导入成功' + (errs.length ? '：' + errs[0] : '')),
+      errs.length ? 'warn' : 'ok'
+    );
+    if (errs.length) console.warn(errs);
+  }
+
+  // ---------------- preview
+  function schedulePreview() {
+    clearTimeout(state.previewTimer);
+    state.previewTimer = setTimeout(loadPreview, 160);
+  }
+
+  function setViewSrc(img, url) {
+    if (!url) return;
+    if (img.getAttribute('src') !== url) img.src = url;
+  }
+
+  function fitLayer() {
+    const viewer = $('viewer');
+    const layer = $('layer');
+    if (!state.imgNaturalW || !state.imgNaturalH) return;
+    const vw = viewer.clientWidth;
+    const vh = viewer.clientHeight;
+    if (!vw || !vh) return;
+    const fit = Math.min(vw / state.imgNaturalW, vh / state.imgNaturalH);
+    state.fitW = Math.max(1, state.imgNaturalW * fit);
+    state.fitH = Math.max(1, state.imgNaturalH * fit);
+    layer.style.width = state.fitW + 'px';
+    layer.style.height = state.fitH + 'px';
+    clampPan();
+    applyTransform();
+  }
+
+  function clampPan() {
+    if (state.zoom <= 1) {
+      state.panX = 0;
+      state.panY = 0;
+      return;
+    }
+    const maxX = Math.max(0, state.fitW * (state.zoom - 1) / 2);
+    const maxY = Math.max(0, state.fitH * (state.zoom - 1) / 2);
+    state.panX = Math.min(maxX, Math.max(-maxX, state.panX));
+    state.panY = Math.min(maxY, Math.max(-maxY, state.panY));
+  }
+
+  function applyTransform() {
+    $('layer').style.transform =
+      'translate(' + state.panX.toFixed(1) + 'px, ' + state.panY.toFixed(1) + 'px) scale(' + state.zoom.toFixed(4) + ')';
+    $('zoomVal').textContent = Math.round(state.zoom * 100) + '%';
+    updateSplitUI();
+  }
+
+  function updateSplitUI() {
+    const line = $('splitLine');
+    const layer = $('layer');
+    const original = $('imgOriginal');
+    if (!state.splitActive) {
+      line.hidden = true;
+      original.style.clipPath = '';
+      return;
+    }
+    const lr = layer.getBoundingClientRect();
+    const vr = $('viewer').getBoundingClientRect();
+    const p = Math.min(0.98, Math.max(0.02, state.splitPos));
+    const vertical = state.splitOrientation === 'vertical';
+    if (vertical) {
+      original.style.clipPath = state.splitOriginalFirst
+        ? 'inset(0 ' + ((1 - p) * 100).toFixed(3) + '% 0 0)'
+        : 'inset(0 0 0 ' + (p * 100).toFixed(3) + '%)';
+      line.className = 'split-line vertical';
+      line.style.left = (lr.left - vr.left + p * lr.width) + 'px';
+      line.style.top = (lr.top - vr.top) + 'px';
+      line.style.height = lr.height + 'px';
+      line.style.width = '26px';
+      line.style.transform = 'translateX(-50%)';
+    } else {
+      original.style.clipPath = state.splitOriginalFirst
+        ? 'inset(0 0 ' + ((1 - p) * 100).toFixed(3) + '% 0)'
+        : 'inset(' + (p * 100).toFixed(3) + '% 0 0 0)';
+      line.className = 'split-line horizontal';
+      line.style.left = (lr.left - vr.left) + 'px';
+      line.style.top = (lr.top - vr.top + p * lr.height) + 'px';
+      line.style.width = lr.width + 'px';
+      line.style.height = '26px';
+      line.style.transform = 'translateY(-50%)';
+    }
+    $('splitHandle').textContent = vertical ? '↔' : '↕';
+    line.hidden = false;
+  }
+
+  function loadHiResOriginal() {
+    const p = currentPhoto();
+    if (!p) return Promise.reject(new Error('没有照片'));
+    if (state.hiRes && state.hiRes.photoId === p.id) return state.hiRes.promise;
+    const img = new Image();
+    img.decoding = 'async';
+    const promise = new Promise((resolve, reject) => {
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('高清原图加载失败'));
+    });
+    img.src = '/api/original?photo=' + encodeURIComponent(p.id) + '&size=3000';
+    state.hiRes = { photoId: p.id, promise };
+    return promise;
+  }
+
+  async function sampleFromHiRes(u, v) {
+    const img = await loadHiResOriginal();
+    const w = img.naturalWidth, h = img.naturalHeight;
+    if (!w || !h) throw new Error('高清原图无效');
+    const cx = Math.min(w - 1, Math.max(0, Math.floor(u * w)));
+    const cy = Math.min(h - 1, Math.max(0, Math.floor(v * h)));
+    const win = 7;
+    const cw = Math.min(win, w), ch = Math.min(win, h);
+    const x0 = Math.min(Math.max(0, cx - Math.floor(cw / 2)), w - cw);
+    const y0 = Math.min(Math.max(0, cy - Math.floor(ch / 2)), h - ch);
+    const canvas = document.createElement('canvas');
+    canvas.width = cw;
+    canvas.height = ch;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, x0, y0, cw, ch, 0, 0, cw, ch);
+    const data = ctx.getImageData(0, 0, cw, ch).data;
+    let sr = 0, sg = 0, sb = 0, n = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      sr += data[i]; sg += data[i + 1]; sb += data[i + 2]; n++;
+    }
+    return [Math.round(sr / n), Math.round(sg / n), Math.round(sb / n)];
+  }
+
+  async function pickAtClient(clientX, clientY) {
+    const p = currentPhoto();
+    if (!p) return;
+    const rect = $('layer').getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const u = (clientX - rect.left) / rect.width;
+    const v = (clientY - rect.top) / rect.height;
+    if (u < 0 || u > 1 || v < 0 || v > 1) {
+      setStatus('点在图片上取色', 'warn');
+      return;
+    }
+    setStatus('取色中…');
+    try {
+      let rgb;
+      try {
+        rgb = await sampleFromHiRes(u, v);
+      } catch (e) {
+        const j = await api('/api/sample', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ photo: p.id, u, v }),
+        });
+        rgb = j.rgb;
+      }
+      const hex = '#' + rgb.map((val) => val.toString(16).padStart(2, '0')).join('');
+      if (state.adjustments.length >= 12) {
+        setStatus('最多做 12 个颜色微调', 'warn');
+        state.pickMode = false;
+        loadPreview();
+        updateChrome();
+        return;
+      }
+      state.adjustments.push({
+        id: 'c' + Date.now() + Math.random().toString(16).slice(2, 6),
+        rgb,
+        hex,
+        strength: state.strength,
+        tol: 24,
+      });
+      state.pickMode = false;
+      renderToneRows();
+      loadPreview();
+      updateChrome();
+      setStatus('已取色 ' + hex + '：拖「该色强度」单独调整', 'ok');
+    } catch (e) {
+      setStatus('取色失败：' + e.message, 'error');
+    }
+  }
+
+  function setZoom(next, clientX, clientY) {
+    if (!currentPhoto()) return;
+    const z0 = state.zoom;
+    const z1 = Math.min(8, Math.max(1, next));
+    if (Math.abs(z1 - z0) < 1e-6) return;
+    const vr = $('viewer').getBoundingClientRect();
+    const vcx = vr.left + vr.width / 2;
+    const vcy = vr.top + vr.height / 2;
+    const x = (clientX == null ? vcx : clientX) - vcx;
+    const y = (clientY == null ? vcy : clientY) - vcy;
+    state.panX = x - (x - state.panX) * (z1 / z0);
+    state.panY = y - (y - state.panY) * (z1 / z0);
+    state.zoom = z1;
+    clampPan();
+    applyTransform();
+  }
+
+  function loadPreview() {
+    const p = currentPhoto();
+    const placeholder = $('previewEmpty');
+    const layer = $('layer');
+    const orig = $('imgOriginal');
+    const mod = $('imgModified');
+
+    if (!p) {
+      layer.hidden = true;
+      placeholder.hidden = false;
+      placeholder.textContent = '选一张照片 → 在右边挑一个 LUT';
+      state.splitActive = false;
+      updateSplitUI();
+      return;
+    }
+
+    placeholder.hidden = true;
+    layer.hidden = false;
+
+    setViewSrc(orig, '/api/original?photo=' + encodeURIComponent(p.id) + '&size=1000');
+
+    const hasLut = !!state.selectedLutId;
+    if (hasLut) {
+      let url = '/api/preview?photo=' + encodeURIComponent(p.id) +
+        '&lut=' + encodeURIComponent(state.selectedLutId) +
+        '&strength=' + state.strength.toFixed(3) + '&size=1000';
+      if (state.adjustments.length) {
+        url += '&adj=' + encodeURIComponent(JSON.stringify(adjustmentsForServer()));
+      }
+      setViewSrc(mod, url);
+    }
+
+    const showOrigOnly = state.pickMode || state.holdOriginal || !hasLut;
+    state.splitActive = state.splitMode && hasLut && !state.pickMode && !state.holdOriginal;
+
+    if (state.splitActive) {
+      orig.hidden = false;
+      mod.hidden = false;
+    } else if (showOrigOnly) {
+      orig.hidden = false;
+      mod.hidden = true;
+    } else {
+      orig.hidden = true;
+      mod.hidden = false;
+    }
+    updateSplitUI();
+  }
+
+  // ---------------- apply
+  function renderResults(j) {
+    const box = $('results');
+    box.hidden = false;
+    box.innerHTML = '';
+
+    const head = document.createElement('div');
+    head.className = 'results-title';
+    head.textContent = '已套用 ' + j.results.length + ' 张 · 强度 ' +
+      Math.round(state.strength * 100) + '%';
+    box.appendChild(head);
+
+    if (j.zip_url) {
+      const zip = document.createElement('a');
+      zip.className = 'btn btn-primary';
+      zip.href = j.zip_url;
+      zip.textContent = '下载全部 ZIP';
+      box.appendChild(zip);
+    }
+
+    const ul = document.createElement('ul');
+    ul.className = 'result-list';
+    for (const r of j.results) {
+      const li = document.createElement('li');
+      const a = document.createElement('a');
+      a.className = 'mini-link';
+      a.href = r.url;
+      a.textContent = '下载';
+      const span = document.createElement('span');
+      span.textContent = r.name;
+      li.append(a, span);
+      ul.appendChild(li);
+    }
+    box.appendChild(ul);
+  }
+
+  async function applySelected() {
+    if (state.busy || state.photoMode === 'manage') return;
+    const p = currentPhoto();
+    let ids = state.photos.filter((x) => state.checked.has(x.id)).map((x) => x.id);
+    const usingCurrent = !ids.length && !!p;
+    if (usingCurrent) ids = [p.id];
+    if (!p || !state.selectedLutId || !ids.length) return;
+
+    state.busy = true;
+    updateChrome();
+    setStatus(usingCurrent ? '正在套用当前照片…' : ('正在套用 ' + ids.length + ' 张…'));
+    try {
+      const j = await api('/api/apply', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          photos: ids,
+          lut: state.selectedLutId,
+          strength: state.strength,
+          adjustments: adjustmentsForServer(),
+        }),
+      });
+      renderResults(j);
+      $('applyStatus').textContent = '';
+      setStatus('已套用 ' + j.results.length + ' 张，可以下载了', 'ok');
+    } catch (e) {
+      setStatus('套用失败：' + e.message, 'error');
+    } finally {
+      state.busy = false;
+      updateChrome();
+    }
+  }
+
+  // ---------------- events
+  $('photoInput').addEventListener('change', async (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    await uploadPhotos(files);
+  });
+
+  $('photoManageBtn').addEventListener('click', () => {
+    if (!state.photos.length) return;
+    setPhotoMode('manage');
+  });
+  $('lutManageBtn').addEventListener('click', () => {
+    if (!state.luts.length || !currentPhoto()) return;
+    state.lutManage = !state.lutManage;
+    if (!state.lutManage) {
+      state.lutChecked = new Set();
+      syncLutChecks();
+    }
+    updateChrome();
+  });
+
+  $('photoAllBtn').addEventListener('click', selectAllPhotos);
+  $('photoClearSelBtn').addEventListener('click', clearAllPhotos);
+  $('photoDelSelBtn').addEventListener('click', deleteSelectedPhotos);
+  $('lutAllBtn').addEventListener('click', selectAllLuts);
+  $('lutClearSelBtn').addEventListener('click', clearAllLuts);
+  $('lutDelSelBtn').addEventListener('click', deleteSelectedLuts);
+
+  $('lutMenuRename').addEventListener('click', () => {
+    const id = lutMenuId;
+    hideLutMenu();
+    if (id) beginLutRename(id);
+  });
+  $('lutMenuFav').addEventListener('click', () => {
+    const id = lutMenuId;
+    hideLutMenu();
+    if (id) setLutPinned(id, true);
+  });
+  $('lutMenuUnfav').addEventListener('click', () => {
+    const id = lutMenuId;
+    hideLutMenu();
+    if (id) setLutPinned(id, false);
+  });
+  $('lutMenuDelete').addEventListener('click', () => {
+    const id = lutMenuId;
+    hideLutMenu();
+    if (id) deleteLutById(id);
+  });
+  document.addEventListener('pointerdown', (ev) => {
+    const menu = $('lutMenu');
+    if (!menu.hidden && !menu.contains(ev.target)) hideLutMenu();
+  });
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && !$('lutMenu').hidden) hideLutMenu();
+  });
+  window.addEventListener('resize', hideLutMenu);
+
+  $('lutInput').addEventListener('change', async (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    await uploadLutFiles(files);
+  });
+
+  $('lutDirInput').addEventListener('change', async (e) => {
+    const all = Array.from(e.target.files || []);
+    e.target.value = '';
+    const files = all.filter((f) => /\.(cube|zip)$/i.test(f.name));
+    if (!files.length) {
+      setStatus('文件夹里没有 .cube / .zip 文件', 'warn');
+      return;
+    }
+    setStatus('导入文件夹：找到 ' + files.length + ' 个 LUT 文件…');
+    await uploadLutFiles(files);
+  });
+
+  const holdStart = (ev) => {
+    if (!currentPhoto() || !state.selectedLutId) return;
+    if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+    ev.preventDefault();
+    state.holdOriginal = true;
+    try { ev.currentTarget.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+    loadPreview();
+  };
+  const holdEnd = () => {
+    if (!state.holdOriginal) return;
+    state.holdOriginal = false;
+    loadPreview();
+  };
+  $('holdBtn').addEventListener('pointerdown', holdStart);
+  $('holdBtn').addEventListener('pointerup', holdEnd);
+  $('holdBtn').addEventListener('pointercancel', holdEnd);
+  $('holdBtn').addEventListener('lostpointercapture', holdEnd);
+  $('holdBtn').addEventListener('contextmenu', (e) => e.preventDefault());
+
+  $('splitBtn').addEventListener('click', () => {
+    state.splitMode = !state.splitMode;
+    state.holdOriginal = false;
+    loadPreview();
+    updateChrome();
+  });
+
+  $('splitDirBtn').addEventListener('click', () => {
+    state.splitOrientation = state.splitOrientation === 'vertical' ? 'horizontal' : 'vertical';
+    state.splitPos = 0.5;
+    loadPreview();
+    updateChrome();
+  });
+
+  $('splitSideBtn').addEventListener('click', () => {
+    state.splitOriginalFirst = !state.splitOriginalFirst;
+    loadPreview();
+    updateChrome();
+  });
+
+  $('zoomInBtn').addEventListener('click', () => setZoom(state.zoom * 1.25));
+  $('zoomOutBtn').addEventListener('click', () => setZoom(state.zoom / 1.25));
+  $('zoomResetBtn').addEventListener('click', () => {
+    state.zoom = 1;
+    state.panX = 0;
+    state.panY = 0;
+    clampPan();
+    applyTransform();
+    updateChrome();
+  });
+
+  $('strength').addEventListener('input', (e) => {
+    state.strength = Number(e.target.value) / 100;
+    $('strengthVal').textContent = e.target.value + '%';
+    if (state.selectedLutId && currentPhoto()) schedulePreview();
+  });
+
+  $('pickBtn').addEventListener('click', togglePickMode);
+
+  $('clearTones').addEventListener('click', () => {
+    state.adjustments = [];
+    state.pickMode = false;
+    renderToneRows();
+    loadPreview();
+    updateChrome();
+  });
+
+  document.querySelector('.preview-wrap').addEventListener('wheel', (ev) => {
+    if (!currentPhoto()) return;
+    ev.preventDefault();
+    const factor = ev.deltaY < 0 ? 1.15 : 1 / 1.15;
+    setZoom(state.zoom * factor, ev.clientX, ev.clientY);
+  }, { passive: false });
+
+  const viewer = $('viewer');
+  viewer.addEventListener('pointerdown', (ev) => {
+    if (!currentPhoto()) return;
+    if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+    state.pointer = {
+      id: ev.pointerId, startX: ev.clientX, startY: ev.clientY,
+      panX: state.panX, panY: state.panY, moved: false,
+    };
+    try { viewer.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+    if (!state.pickMode && state.zoom > 1) viewer.classList.add('dragging');
+  });
+  viewer.addEventListener('pointermove', (ev) => {
+    const st = state.pointer;
+    if (!st || st.id !== ev.pointerId) return;
+    const dx = ev.clientX - st.startX;
+    const dy = ev.clientY - st.startY;
+    if (!st.moved && (Math.abs(dx) > 4 || Math.abs(dy) > 4)) st.moved = true;
+    if (st.moved && state.zoom > 1) {
+      state.panX = st.panX + dx;
+      state.panY = st.panY + dy;
+      clampPan();
+      applyTransform();
+    }
+  });
+  viewer.addEventListener('pointerup', (ev) => {
+    const st = state.pointer;
+    if (!st || st.id !== ev.pointerId) return;
+    state.pointer = null;
+    viewer.classList.remove('dragging');
+    try { viewer.releasePointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+    if (state.pickMode && !st.moved) pickAtClient(ev.clientX, ev.clientY);
+  });
+  viewer.addEventListener('pointercancel', () => {
+    state.pointer = null;
+    viewer.classList.remove('dragging');
+  });
+
+  $('splitLine').addEventListener('pointerdown', (ev) => {
+    if (!state.splitActive) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    try { $('splitLine').setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+    state.splitDrag = ev.pointerId;
+  });
+  $('splitLine').addEventListener('pointermove', (ev) => {
+    if (state.splitDrag !== ev.pointerId || !state.splitActive) return;
+    const r = $('layer').getBoundingClientRect();
+    const p = state.splitOrientation === 'vertical'
+      ? (ev.clientX - r.left) / r.width
+      : (ev.clientY - r.top) / r.height;
+    state.splitPos = Math.min(0.98, Math.max(0.02, p));
+    updateSplitUI();
+  });
+  const endSplitDrag = (ev) => {
+    if (state.splitDrag === ev.pointerId) state.splitDrag = null;
+  };
+  $('splitLine').addEventListener('pointerup', endSplitDrag);
+  $('splitLine').addEventListener('pointercancel', endSplitDrag);
+
+  $('imgOriginal').addEventListener('load', () => {
+    const img = $('imgOriginal');
+    if (!img.naturalWidth || !img.naturalHeight) return;
+    state.imgNaturalW = img.naturalWidth;
+    state.imgNaturalH = img.naturalHeight;
+    fitLayer();
+  });
+  $('imgOriginal').addEventListener('error', () => setStatus('原图加载失败', 'error'));
+  $('imgModified').addEventListener('error', () => {
+    if (state.selectedLutId) setStatus('效果预览加载失败', 'error');
+  });
+  if (window.ResizeObserver) new ResizeObserver(() => fitLayer()).observe($('viewer'));
+  window.addEventListener('resize', fitLayer);
+
+  $('applyBtn').addEventListener('click', applySelected);
+
+  // ---------------- boot
+  async function boot() {
+    try {
+      loadPinnedLuts();
+      const [pj, lj] = await Promise.all([api('/api/photos'), api('/api/luts')]);
+      state.photos = pj.photos || [];
+      state.checked = new Set(state.photos.map((p) => p.id));
+      state.currentPhotoId = state.photos.length ? state.photos[0].id : null;
+      applyLutsResponse(lj);
+      renderPhotos();
+      renderToneRows();
+      renderFilters();
+      loadPreview();
+      updateChrome();
+    } catch (e) {
+      setStatus('加载失败：' + e.message, 'error');
+    }
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>

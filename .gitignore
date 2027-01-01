@@ -1,0 +1,13 @@
+_data/
+_smoke-data/
+__pycache__/
+*.pyc
+.venv/
+.venv-*/
+build/
+dist/
+luts/*
+!luts/demo-*.cube
+*.log
+Thumbs.db
+.DS_Store
